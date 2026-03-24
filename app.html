@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CorrelApp — Index Correlation Engine</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+  :root {
+    --bg:#090d12; --surface:#0f1620; --surface2:#162030; --border:#1e2d40;
+    --accent:#00e5ff; --accent2:#ff6b35; --accent3:#7fff6e;
+    --text:#e8f0fe; --muted:#5a7a99; --green:#00c87a; --red:#ff4d6d; --yellow:#ffd166;
+    --font-mono:'Space Mono',monospace; --font-sans:'DM Sans',sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-sans);min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,229,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+  .container{max-width:1400px;margin:0 auto;padding:0 24px;position:relative;z-index:1;}
+
+  /* HEADER */
+  header{padding:24px 0 16px;border-bottom:1px solid var(--border);margin-bottom:32px;}
+  .header-inner{display:flex;align-items:center;justify-content:space-between;}
+  .logo{font-family:var(--font-mono);font-size:22px;font-weight:700;color:var(--accent);}
+  .logo span{color:var(--muted);font-weight:400;}
+  .badge{font-family:var(--font-mono);font-size:10px;padding:3px 8px;border:1px solid var(--accent);color:var(--accent);border-radius:2px;letter-spacing:2px;}
+  .server-pill{font-family:var(--font-mono);font-size:10px;padding:3px 10px;border-radius:2px;letter-spacing:1px;}
+  .server-pill.online{background:rgba(0,200,122,0.15);color:var(--green);border:1px solid rgba(0,200,122,0.3);}
+  .server-pill.offline{background:rgba(255,77,109,0.12);color:var(--red);border:1px solid rgba(255,77,109,0.3);}
+
+  /* LAYOUT */
+  .grid-main{display:grid;grid-template-columns:340px 1fr;gap:24px;align-items:start;}
+
+  /* PANEL */
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:20px;}
+  .panel-title{font-family:var(--font-mono);font-size:10px;letter-spacing:3px;color:var(--muted);text-transform:uppercase;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--border);}
+
+  /* INPUTS */
+  label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px;letter-spacing:.5px;}
+  .form-group{margin-bottom:14px;}
+  select,input[type="text"],input[type="number"]{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--font-mono);font-size:13px;padding:8px 10px;border-radius:3px;outline:none;transition:border-color .2s;appearance:none;}
+  select:focus,input:focus{border-color:var(--accent);}
+  select option{background:var(--surface2);}
+
+  /* PORTFOLIO ROWS */
+  .portfolio-row{display:grid;grid-template-columns:1fr 72px 32px;gap:6px;margin-bottom:8px;align-items:center;position:relative;}
+  .remove-btn{background:none;border:1px solid var(--border);color:var(--muted);width:32px;height:32px;border-radius:3px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:all .2s;}
+  .remove-btn:hover{border-color:var(--red);color:var(--red);}
+
+  /* TICKER INPUT */
+  .ticker-wrap{position:relative;}
+  .ticker-input{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--accent);font-family:var(--font-mono);font-size:13px;font-weight:700;padding:8px 38px 8px 10px;border-radius:3px;outline:none;transition:border-color .2s,color .2s;text-transform:uppercase;letter-spacing:1px;}
+  .ticker-input:focus{border-color:var(--accent);}
+  .ticker-input.fetched{border-color:var(--green);color:var(--green);}
+  .ticker-input.error{border-color:var(--red);color:var(--red);}
+  .ticker-tag{font-size:9px;font-family:var(--font-mono);letter-spacing:1px;position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:1px 5px;border-radius:2px;pointer-events:none;display:none;}
+  .ticker-tag.show{display:block;}
+  .ticker-tag.ok{background:rgba(0,200,122,.15);color:var(--green);}
+  .ticker-tag.err{background:rgba(255,77,109,.12);color:var(--red);}
+
+  /* AUTOCOMPLETE */
+  .ticker-suggestions{position:absolute;top:calc(100% + 3px);left:0;right:0;background:var(--surface2);border:1px solid var(--accent);border-radius:3px;z-index:200;max-height:180px;overflow-y:auto;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  .ticker-suggestions.show{display:block;}
+  .suggestion-item{padding:7px 10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);transition:background .12s;}
+  .suggestion-item:last-child{border-bottom:none;}
+  .suggestion-item:hover,.suggestion-item.active{background:rgba(0,229,255,.08);}
+  .sug-ticker{font-family:var(--font-mono);font-size:12px;color:var(--accent);font-weight:700;}
+  .sug-name{font-size:11px;color:var(--muted);text-align:right;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sug-ex{font-family:var(--font-mono);font-size:9px;color:var(--border);margin-left:4px;}
+
+  /* BUTTONS */
+  .add-btn{background:none;border:1px dashed var(--border);color:var(--muted);width:100%;padding:7px;border-radius:3px;cursor:pointer;font-family:var(--font-mono);font-size:11px;letter-spacing:1px;transition:all .2s;margin-top:4px;}
+  .add-btn:hover{border-color:var(--accent);color:var(--accent);}
+  .run-btn{width:100%;padding:12px;background:var(--accent);color:var(--bg);border:none;border-radius:3px;cursor:pointer;font-family:var(--font-mono);font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;transition:all .2s;margin-top:16px;}
+  .run-btn:hover{background:#33eaff;transform:translateY(-1px);}
+  .run-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;}
+
+  /* DIVIDER/TOGGLE */
+  .divider{height:1px;background:var(--border);margin:14px 0;}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .toggle-label{font-size:12px;color:var(--muted);}
+  .toggle{position:relative;width:36px;height:18px;cursor:pointer;}
+  .toggle input{opacity:0;width:0;height:0;}
+  .toggle-track{position:absolute;inset:0;background:var(--border);border-radius:9px;transition:background .2s;}
+  .toggle input:checked~.toggle-track{background:var(--accent);}
+  .toggle-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;background:white;border-radius:50%;transition:transform .2s;}
+  .toggle input:checked~.toggle-track .toggle-thumb{transform:translateX(18px);}
+
+  /* WEIGHT WARNING */
+  .weight-warning{font-size:11px;color:var(--yellow);margin-top:4px;display:none;}
+
+  /* LOADING */
+  .loading{display:none;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;color:var(--accent);}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.2s ease-in-out infinite;}
+  .dot:nth-child(2){animation-delay:.2s;}.dot:nth-child(3){animation-delay:.4s;}
+  @keyframes pulse{0%,80%,100%{opacity:.2;transform:scale(.8);}40%{opacity:1;transform:scale(1);}}
+
+  /* METRICS */
+  .metrics-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}
+  .metric-card{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:16px;position:relative;overflow:hidden;}
+  .metric-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+  .metric-card.corr::before{background:var(--accent);}
+  .metric-card.beta::before{background:var(--accent2);}
+  .metric-card.rsq::before{background:var(--accent3);}
+  .metric-card.alpha::before{background:var(--yellow);}
+  .metric-card.te::before{background:var(--green);}
+  .metric-label{font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;font-family:var(--font-mono);}
+  .metric-value{font-family:var(--font-mono);font-size:28px;font-weight:700;line-height:1;}
+  .metric-sub{font-size:11px;color:var(--muted);margin-top:4px;}
+  .good{color:var(--green);}.warn{color:var(--yellow);}.bad{color:var(--red);}.neutral{color:var(--accent);}
+
+  /* CHARTS */
+  .charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+  .chart-wrap{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:16px;}
+  .chart-full{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:16px;margin-bottom:16px;}
+  .chart-title{font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:14px;}
+  .chart-area{position:relative;height:220px;}
+  .chart-area-tall{position:relative;height:260px;}
+
+  /* TABS */
+  .tabs{display:flex;gap:6px;}
+  .tab{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;padding:5px 10px;border-radius:2px;cursor:pointer;border:1px solid var(--border);color:var(--muted);background:none;transition:all .2s;}
+  .tab.active{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.07);}
+
+  /* TABLE */
+  .stock-table{background:var(--surface);border:1px solid var(--border);border-radius:4px;margin-bottom:16px;overflow:hidden;}
+  .stock-table-title{font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;padding:14px 16px;border-bottom:1px solid var(--border);}
+  table{width:100%;border-collapse:collapse;}
+  th{font-family:var(--font-mono);font-size:10px;letter-spacing:1.5px;color:var(--muted);padding:10px 16px;text-align:left;text-transform:uppercase;border-bottom:1px solid var(--border);}
+  td{padding:10px 16px;font-size:13px;border-bottom:1px solid rgba(30,45,64,.5);}
+  tr:last-child td{border-bottom:none;}
+  tr:hover td{background:rgba(0,229,255,.03);}
+  .ticker-cell{font-family:var(--font-mono);font-weight:700;color:var(--accent);}
+  .corr-bar-wrap{display:flex;align-items:center;gap:8px;}
+  .corr-bar-bg{flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden;}
+  .corr-bar-fill{height:100%;border-radius:3px;}
+
+  /* INTERPRETATION */
+  .interpretation{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:4px;padding:16px;margin-bottom:16px;}
+  .interp-title{font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:10px;}
+  .interp-body{font-size:13px;line-height:1.7;color:var(--text);}
+
+  /* HEATMAP */
+  .heatmap-grid{display:grid;margin-bottom:8px;gap:3px;}
+  .heatmap-cell{display:flex;align-items:center;justify-content:center;border-radius:2px;font-family:var(--font-mono);font-size:11px;height:36px;font-weight:700;cursor:default;}
+  .heatmap-legend{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--font-mono);}
+  .legend-bar{height:8px;width:120px;border-radius:2px;background:linear-gradient(to right,#ff4d6d,#162030,#00e5ff);}
+
+  /* SIGNAL BADGE */
+  .signal{display:inline-block;font-family:var(--font-mono);font-size:9px;letter-spacing:1.5px;padding:2px 7px;border-radius:2px;text-transform:uppercase;font-weight:700;}
+  .sig-strong{background:rgba(0,200,122,.15);color:var(--green);border:1px solid rgba(0,200,122,.3);}
+  .sig-mod{background:rgba(255,209,102,.15);color:var(--yellow);border:1px solid rgba(255,209,102,.3);}
+  .sig-weak{background:rgba(255,77,109,.12);color:var(--red);border:1px solid rgba(255,77,109,.3);}
+  .sig-inv{background:rgba(255,107,53,.15);color:var(--accent2);border:1px solid rgba(255,107,53,.3);}
+
+  /* RESULTS */
+  .results-area{display:none;}
+  .results-area.visible{display:block;animation:fadeIn .4s ease;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+
+  /* PLACEHOLDER */
+  .placeholder-wrap{display:flex;align-items:center;justify-content:center;height:300px;}
+  .placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);font-family:var(--font-mono);font-size:12px;letter-spacing:1px;text-align:center;gap:12px;}
+
+  /* SERVER SETUP BOX */
+  .setup-box{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--yellow);border-radius:4px;padding:16px;margin-bottom:20px;font-size:12px;line-height:1.8;}
+  .setup-box code{font-family:var(--font-mono);background:var(--bg);padding:2px 6px;border-radius:2px;color:var(--accent);font-size:11px;}
+  .setup-title{font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:var(--yellow);text-transform:uppercase;margin-bottom:8px;}
+
+  /* NEW METRIC CARDS ROW 2 */
+  .metrics-row2{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px;}
+  .metric-card.cvar::before{background:#b44fff;}
+  .metric-card.activeshare::before{background:#ff6b35;}
+  .metric-card.rollbeta::before{background:#00e5ff;}
+
+  /* CVAR DISTRIBUTION BAR */
+  .dist-bar-wrap{margin-top:10px;}
+  .dist-bar-track{height:8px;background:var(--border);border-radius:4px;overflow:hidden;position:relative;}
+  .dist-bar-normal{height:100%;background:rgba(0,229,255,0.4);border-radius:4px;position:absolute;left:0;}
+  .dist-bar-cvar{height:100%;background:rgba(255,77,109,0.7);border-radius:4px;position:absolute;}
+  .dist-labels{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:3px;}
+
+  /* ACTIVE SHARE GAUGE */
+  .gauge-wrap{margin-top:8px;position:relative;}
+  .gauge-track{height:6px;background:var(--border);border-radius:3px;overflow:hidden;}
+  .gauge-fill{height:100%;border-radius:3px;transition:width .6s ease;}
+  .gauge-label{font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:3px;display:flex;justify-content:space-between;}
+
+  @media(max-width:1100px){.metrics-row2{grid-template-columns:repeat(2,1fr);}}
+  @media(max-width:700px){.metrics-row2{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-inner">
+      <div class="logo">Correl<span>App</span> <span style="color:var(--border)">|</span> <span style="font-size:13px;color:var(--muted)">Index Correlation Engine</span></div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <span id="fetch-status" style="font-family:var(--font-mono);font-size:11px;"></span>
+        <div class="loading" id="loading"><div class="dot"></div><div class="dot"></div><div class="dot"></div><span id="loading-text">Fetching…</span></div>
+        <span id="server-pill" class="server-pill offline">● SERVER OFFLINE</span>
+        <div class="badge">LIVE DATA</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid-main">
+    <!-- LEFT CONFIG PANEL -->
+    <div>
+      <div id="setup-box" class="setup-box" style="display:none;">
+        <div class="setup-title">⚠ Server not running</div>
+        Start the Python server first:<br><br>
+        <code>pip install flask yfinance flask-cors</code><br>
+        <code>python server.py</code><br><br>
+        Then refresh this page. The server runs at <code>localhost:5000</code>.
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">// Configuration</div>
+
+        <div class="form-group">
+          <label>INDEX / BENCHMARK</label>
+          <select id="index-select">
+            <option value="NIFTY50">Nifty 50 (^NSEI)</option>
+            <option value="SENSEX">BSE Sensex (^BSESN)</option>
+            <option value="NIFTYMIDCAP">Nifty Midcap 100</option>
+            <option value="NIFTYBANK">Nifty Bank</option>
+            <option value="NIFTYIT">Nifty IT</option>
+            <option value="SP500">S&P 500 (^GSPC)</option>
+            <option value="NASDAQ">NASDAQ Composite</option>
+            <option value="DOWJONES">Dow Jones</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>ANALYSIS PERIOD</label>
+          <select id="period-select">
+            <option value="90">3 Months</option>
+            <option value="180">6 Months</option>
+            <option value="365" selected>1 Year</option>
+            <option value="730">2 Years</option>
+            <option value="1825">5 Years</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>RETURN FREQUENCY</label>
+          <select id="freq-select">
+            <option value="daily" selected>Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>RISK-FREE RATE (% per year)</label>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="number" id="rf-rate" value="7.0" min="0" max="30" step="0.1" style="flex:1;">
+            <select id="rf-preset" onchange="applyRfPreset()" style="flex:1;font-size:11px;">
+              <option value="">— Presets —</option>
+              <option value="7.0">India 10Y (~7%)</option>
+              <option value="4.5">US T-Bill (~4.5%)</option>
+              <option value="5.5">UK Gilt (~5.5%)</option>
+              <option value="0">Zero (off)</option>
+            </select>
+          </div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px;">Used for proper CAPM alpha: α = (Rp − Rf) − β(Ri − Rf)</div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="panel-title">// Portfolio</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.6;">
+          Enter any ticker. NSE stocks auto-get <code style="color:var(--accent);font-size:10px;">.NS</code>. US stocks as-is. BEL, AAPL, NVDA, anything.
+        </div>
+        <div id="portfolio-rows"></div>
+        <button class="add-btn" onclick="addRow()">+ ADD STOCK</button>
+        <div class="weight-warning" id="weight-warning">⚠ Weights should sum to 100%</div>
+
+        <div class="divider"></div>
+        <div class="panel-title">// Options</div>
+        <div class="toggle-row">
+          <span class="toggle-label">Rolling correlation chart</span>
+          <label class="toggle"><input type="checkbox" id="rolling-toggle" checked><div class="toggle-track"><div class="toggle-thumb"></div></div></label>
+        </div>
+        <div class="toggle-row">
+          <span class="toggle-label">Scatter plot</span>
+          <label class="toggle"><input type="checkbox" id="scatter-toggle" checked><div class="toggle-track"><div class="toggle-thumb"></div></div></label>
+        </div>
+        <div class="toggle-row">
+          <span class="toggle-label">Annualize metrics</span>
+          <label class="toggle"><input type="checkbox" id="annualize-toggle" checked><div class="toggle-track"><div class="toggle-thumb"></div></div></label>
+        </div>
+
+        <button class="run-btn" id="run-btn" onclick="runAnalysis()">▶ RUN ANALYSIS</button>
+      </div>
+    </div>
+
+    <!-- RIGHT RESULTS PANEL -->
+    <div>
+      <div id="results-area" class="results-area">
+        <div class="metrics-row">
+          <div class="metric-card corr"><div class="metric-label">Correlation (ρ)</div><div class="metric-value neutral" id="m-corr">—</div><div class="metric-sub" id="m-corr-sub">—</div></div>
+          <div class="metric-card beta"><div class="metric-label">Beta (β)</div><div class="metric-value" id="m-beta" style="color:var(--accent2)">—</div><div class="metric-sub" id="m-beta-sub">—</div></div>
+          <div class="metric-card rsq"><div class="metric-label">R-Squared</div><div class="metric-value" id="m-rsq" style="color:var(--accent3)">—</div><div class="metric-sub" id="m-rsq-sub">—</div></div>
+          <div class="metric-card alpha"><div class="metric-label">Alpha (α)</div><div class="metric-value" id="m-alpha" style="color:var(--yellow)">—</div><div class="metric-sub" id="m-alpha-sub">—</div></div>
+          <div class="metric-card te"><div class="metric-label">Track. Error</div><div class="metric-value good" id="m-te">—</div><div class="metric-sub" id="m-te-sub">—</div></div>
+        </div>
+
+        <div id="rolling-panel" class="chart-full">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div class="chart-title">Rolling Correlation vs Index</div>
+            <div class="tabs">
+              <button class="tab active" onclick="setWindow(20,this)">20D</button>
+              <button class="tab" onclick="setWindow(60,this)">60D</button>
+              <button class="tab" onclick="setWindow(120,this)">120D</button>
+            </div>
+          </div>
+          <div class="chart-area-tall"><canvas id="rollingChart"></canvas></div>
+        </div>
+
+        <div class="charts-grid">
+          <div id="scatter-panel" class="chart-wrap">
+            <div class="chart-title">Return Scatter (Portfolio vs Index)</div>
+            <div class="chart-area"><canvas id="scatterChart"></canvas></div>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-title">Cumulative Return Comparison</div>
+            <div class="chart-area"><canvas id="cumulChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="stock-table">
+          <div class="stock-table-title">// Per-Stock Breakdown</div>
+          <table>
+            <thead><tr><th>Ticker</th><th>Weight</th><th>Correlation (ρ)</th><th>Beta</th><th>Alpha (ann.)</th><th>Volatility</th><th>Signal</th></tr></thead>
+            <tbody id="stock-table-body"></tbody>
+          </table>
+        </div>
+
+        <div class="interpretation">
+          <div class="interp-title">// Interpretation</div>
+          <div class="interp-body" id="interpretation-text">—</div>
+        </div>
+
+        <div class="panel" style="margin-bottom:24px;">
+          <div class="panel-title">// Monthly Correlation Heatmap</div>
+          <div id="heatmap-grid" class="heatmap-grid"></div>
+          <div class="heatmap-legend"><span>-1.0</span><div class="legend-bar"></div><span>+1.0</span></div>
+        </div>
+
+        <!-- ROW 2 METRICS: CVaR, Active Share, Rolling Beta summary -->
+        <div class="metrics-row2">
+          <div class="metric-card cvar">
+            <div class="metric-label">CVaR (95%)</div>
+            <div class="metric-value bad" id="m-cvar">—</div>
+            <div class="metric-sub" id="m-cvar-sub">Expected worst-day loss</div>
+            <div class="dist-bar-wrap">
+              <div class="dist-bar-track">
+                <div class="dist-bar-normal" id="cvar-bar-normal"></div>
+                <div class="dist-bar-cvar" id="cvar-bar-tail"></div>
+              </div>
+              <div class="dist-labels"><span>Normal</span><span>Tail (worst 5%)</span></div>
+            </div>
+          </div>
+          <div class="metric-card activeshare">
+            <div class="metric-label">Active Share</div>
+            <div class="metric-value" id="m-as" style="color:var(--accent2)">—</div>
+            <div class="metric-sub" id="m-as-sub">vs index weights</div>
+            <div class="gauge-wrap">
+              <div class="gauge-track"><div class="gauge-fill" id="as-gauge"></div></div>
+              <div class="gauge-label"><span>Closet indexer</span><span>Highly active</span></div>
+            </div>
+          </div>
+          <div class="metric-card rollbeta">
+            <div class="metric-label">Current Rolling β</div>
+            <div class="metric-value neutral" id="m-rb">—</div>
+            <div class="metric-sub" id="m-rb-sub">20D window</div>
+          </div>
+        </div>
+
+        <!-- ROLLING BETA + CORRELATION CHART -->
+        <div class="chart-full" style="margin-bottom:24px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div class="chart-title">Rolling Beta vs Index (overlay with ρ)</div>
+            <div class="tabs">
+              <button class="tab active" onclick="setRbWindow(20,this)">20D</button>
+              <button class="tab" onclick="setRbWindow(60,this)">60D</button>
+              <button class="tab" onclick="setRbWindow(120,this)">120D</button>
+            </div>
+          </div>
+          <div class="chart-area-tall"><canvas id="rollingBetaChart"></canvas></div>
+        </div>
+
+        <!-- CVaR RETURN DISTRIBUTION CHART -->
+        <div class="chart-full" style="margin-bottom:24px;">
+          <div class="chart-title">Return Distribution & Tail Risk (CVaR)</div>
+          <div class="chart-area"><canvas id="distChart"></canvas></div>
+        </div>
+      </div>
+
+      <div id="placeholder-wrap" class="placeholder-wrap">
+        <div class="placeholder">
+          <svg width="60" height="60" viewBox="0 0 60 60" fill="none" style="opacity:.2">
+            <rect x="5" y="30" width="10" height="25" fill="var(--accent)"/>
+            <rect x="20" y="18" width="10" height="37" fill="var(--accent)"/>
+            <rect x="35" y="8" width="10" height="47" fill="var(--accent)"/>
+            <rect x="50" y="18" width="10" height="37" fill="var(--accent2)"/>
+          </svg>
+          Add stocks and click Run Analysis
+          <span style="font-size:11px;color:var(--border);">Real prices · ρ · β · α · R² · Tracking Error</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:5000/api/fetch';
+
+function applyRfPreset(){
+  const val = document.getElementById('rf-preset').value;
+  if(val !== '') document.getElementById('rf-rate').value = val;
+  document.getElementById('rf-preset').value = '';
+}
+
+// ─── TICKER CATALOGUE (for autocomplete only) ─────────────────────────────
+const CATALOGUE = [
+  {t:'RELIANCE',n:'Reliance Industries',ex:'NSE'},{t:'TCS',n:'Tata Consultancy Services',ex:'NSE'},
+  {t:'INFY',n:'Infosys',ex:'NSE'},{t:'HDFCBANK',n:'HDFC Bank',ex:'NSE'},
+  {t:'ICICIBANK',n:'ICICI Bank',ex:'NSE'},{t:'HINDUNILVR',n:'Hindustan Unilever',ex:'NSE'},
+  {t:'WIPRO',n:'Wipro',ex:'NSE'},{t:'BAJFINANCE',n:'Bajaj Finance',ex:'NSE'},
+  {t:'SBIN',n:'State Bank of India',ex:'NSE'},{t:'ASIANPAINT',n:'Asian Paints',ex:'NSE'},
+  {t:'AXISBANK',n:'Axis Bank',ex:'NSE'},{t:'KOTAKBANK',n:'Kotak Mahindra Bank',ex:'NSE'},
+  {t:'MARUTI',n:'Maruti Suzuki',ex:'NSE'},{t:'LT',n:'Larsen & Toubro',ex:'NSE'},
+  {t:'SUNPHARMA',n:'Sun Pharma',ex:'NSE'},{t:'TITAN',n:'Titan Company',ex:'NSE'},
+  {t:'ULTRACEMCO',n:'UltraTech Cement',ex:'NSE'},{t:'NESTLEIND',n:'Nestle India',ex:'NSE'},
+  {t:'POWERGRID',n:'Power Grid Corp',ex:'NSE'},{t:'ONGC',n:'ONGC',ex:'NSE'},
+  {t:'BEL',n:'Bharat Electronics',ex:'NSE'},{t:'HAL',n:'Hindustan Aeronautics',ex:'NSE'},
+  {t:'IRCTC',n:'IRCTC',ex:'NSE'},{t:'ZOMATO',n:'Zomato',ex:'NSE'},
+  {t:'TATAMOTORS',n:'Tata Motors',ex:'NSE'},{t:'TATASTEEL',n:'Tata Steel',ex:'NSE'},
+  {t:'ADANIENT',n:'Adani Enterprises',ex:'NSE'},{t:'ADANIPORTS',n:'Adani Ports',ex:'NSE'},
+  {t:'ITC',n:'ITC Limited',ex:'NSE'},{t:'JSWSTEEL',n:'JSW Steel',ex:'NSE'},
+  {t:'HCLTECH',n:'HCL Technologies',ex:'NSE'},{t:'TECHM',n:'Tech Mahindra',ex:'NSE'},
+  {t:'DRREDDY',n:"Dr. Reddy's Labs",ex:'NSE'},{t:'CIPLA',n:'Cipla',ex:'NSE'},
+  {t:'NTPC',n:'NTPC Limited',ex:'NSE'},{t:'COALINDIA',n:'Coal India',ex:'NSE'},
+  {t:'AAPL',n:'Apple Inc',ex:'NASDAQ'},{t:'MSFT',n:'Microsoft',ex:'NASDAQ'},
+  {t:'GOOGL',n:'Alphabet',ex:'NASDAQ'},{t:'AMZN',n:'Amazon',ex:'NASDAQ'},
+  {t:'NVDA',n:'NVIDIA',ex:'NASDAQ'},{t:'META',n:'Meta Platforms',ex:'NASDAQ'},
+  {t:'TSLA',n:'Tesla',ex:'NASDAQ'},{t:'AMD',n:'AMD',ex:'NASDAQ'},
+  {t:'JPM',n:'JPMorgan Chase',ex:'NYSE'},{t:'BAC',n:'Bank of America',ex:'NYSE'},
+  {t:'GS',n:'Goldman Sachs',ex:'NYSE'},{t:'V',n:'Visa',ex:'NYSE'},
+];
+
+// ─── MATH ────────────────────────────────────────────────────────────────────
+function pearsonCorr(x, y) {
+  const n = x.length, mx = x.reduce((a,b)=>a+b,0)/n, my = y.reduce((a,b)=>a+b,0)/n;
+  let num=0,dx2=0,dy2=0;
+  for(let i=0;i<n;i++){const dx=x[i]-mx,dy=y[i]-my;num+=dx*dy;dx2+=dx*dx;dy2+=dy*dy;}
+  return num/Math.sqrt(dx2*dy2);
+}
+function calcBeta(sr, ir) {
+  const n=ir.length,mi=ir.reduce((a,b)=>a+b,0)/n,ms=sr.reduce((a,b)=>a+b,0)/n;
+  let cov=0,varI=0;
+  for(let i=0;i<n;i++){cov+=(ir[i]-mi)*(sr[i]-ms);varI+=(ir[i]-mi)**2;}
+  return cov/varI;
+}
+function stdDev(arr) {
+  const m=arr.reduce((a,b)=>a+b,0)/arr.length;
+  return Math.sqrt(arr.reduce((a,b)=>a+(b-m)**2,0)/arr.length);
+}
+function cumReturns(r) {
+  let c=[1]; for(const v of r) c.push(c[c.length-1]*(1+v));
+  return c.map(v=>(v-1)*100);
+}
+function rollingCorr(x, y, w) {
+  const out=[];
+  for(let i=w;i<=x.length;i++) out.push(pearsonCorr(x.slice(i-w,i),y.slice(i-w,i)));
+  return out;
+}
+function weightedPortfolio(stockRets, weights) {
+  const n=Math.min(...stockRets.map(r=>r.length));
+  const port=new Array(n).fill(0);
+  const tw=weights.reduce((a,b)=>a+b,0);
+  stockRets.forEach((ret,i)=>{const w=weights[i]/tw;for(let j=0;j<n;j++)port[j]+=w*ret[j];});
+  return port;
+}
+
+// ─── CHART STATE ─────────────────────────────────────────────────────────────
+let rollingChart, scatterChart, cumulChart, rollingBetaChart, distChart;
+let gIndexR=[], gPortR=[], gStocksR=[], gWeights=[], gTickers=[];
+let currentWindow=20, currentRbWindow=20;
+
+// ─── MATH: CVaR, Active Share, Rolling Beta ───────────────────────────────────
+function calcCVaR(returns, confidence=0.95) {
+  const sorted = [...returns].sort((a,b)=>a-b);
+  const cutoff = Math.floor((1-confidence)*sorted.length);
+  const tail = sorted.slice(0, Math.max(cutoff,1));
+  return tail.reduce((a,b)=>a+b,0)/tail.length; // mean of worst (1-conf)%
+}
+
+function calcActiveShare(portWeights, portTickers, indexConstituents) {
+  // indexConstituents: {ticker: weight} for the index (equal weight approx if unknown)
+  const tw = portWeights.reduce((a,b)=>a+b,0);
+  let sumDiff = 0;
+  const allTickers = new Set([...portTickers, ...Object.keys(indexConstituents)]);
+  allTickers.forEach(t => {
+    const pw = portTickers.includes(t) ? (portWeights[portTickers.indexOf(t)]/tw) : 0;
+    const iw = indexConstituents[t] || 0;
+    sumDiff += Math.abs(pw - iw);
+  });
+  return (sumDiff / 2) * 100; // as percentage
+}
+
+function rollingBeta(portR, idxR, w) {
+  const n = Math.min(portR.length, idxR.length);
+  const out = [];
+  for(let i=w; i<=n; i++) {
+    const px=portR.slice(i-w,i), ix=idxR.slice(i-w,i);
+    out.push(calcBeta(px,ix));
+  }
+  return out;
+}
+
+// Approximate Nifty 50 equal weights for active share (real weights would need live data)
+const NIFTY50_APPROX_WEIGHTS = {
+  'RELIANCE':0.098,'HDFCBANK':0.081,'ICICIBANK':0.073,'INFY':0.058,'TCS':0.052,
+  'BAJFINANCE':0.028,'HINDUNILVR':0.027,'AXISBANK':0.026,'KOTAKBANK':0.025,'LT':0.024,
+  'SBIN':0.023,'WIPRO':0.018,'ASIANPAINT':0.017,'MARUTI':0.016,'SUNPHARMA':0.015,
+  'TITAN':0.014,'ULTRACEMCO':0.013,'NESTLEIND':0.012,'POWERGRID':0.011,'ONGC':0.010,
+  'NTPC':0.010,'TECHM':0.009,'HCLTECH':0.009,'BAJAJFINSV':0.009,'ADANIPORTS':0.008,
+  'TATAMOTORS':0.008,'JSWSTEEL':0.007,'HINDALCO':0.007,'TATASTEEL':0.006,'ITC':0.022,
+};
+const SP500_APPROX_WEIGHTS = {
+  'AAPL':0.074,'MSFT':0.071,'NVDA':0.058,'AMZN':0.038,'META':0.028,
+  'GOOGL':0.025,'TSLA':0.018,'JPM':0.014,'V':0.012,'UNH':0.011,
+};
+function getIndexWeights(indexKey) {
+  if(indexKey==='SP500'||indexKey==='NASDAQ'||indexKey==='DOWJONES') return SP500_APPROX_WEIGHTS;
+  return NIFTY50_APPROX_WEIGHTS;
+}
+
+const CHART_OPTS = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{legend:{labels:{color:'#5a7a99',font:{family:'Space Mono',size:10}}}},
+};
+const AXIS_STYLE = { ticks:{color:'#5a7a99',font:{family:'Space Mono',size:9}}, grid:{color:'#1e2d40'} };
+
+function corrColor(r){
+  if(r>=.8)return'#00c87a';if(r>=.5)return'#7fff6e';
+  if(r>=.2)return'#ffd166';if(r>=0)return'#ff8c42';
+  if(r>=-.5)return'#ff6b35';return'#ff4d6d';
+}
+function corrLabel(r){
+  if(r>=.9)return'Very High';if(r>=.7)return'High';if(r>=.5)return'Moderate';
+  if(r>=.3)return'Low';if(r>=0)return'Very Low';return'Negative';
+}
+function heatmapBg(r){
+  const t=(r+1)/2;
+  return `rgba(${Math.round(255*(1-t))},${Math.round(200*t)},${Math.round(255*t)},0.25)`;
+}
+function signalBadge(c){
+  if(c>=.75)return`<span class="signal sig-strong">Strong +</span>`;
+  if(c>=.5)return`<span class="signal sig-mod">Moderate</span>`;
+  if(c>=0)return`<span class="signal sig-weak">Weak</span>`;
+  return`<span class="signal sig-inv">Inverse</span>`;
+}
+
+// ─── ROLLING CHART ────────────────────────────────────────────────────────────
+function setWindow(w, btn){
+  currentWindow=w;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  redrawRolling();
+}
+function redrawRolling(){
+  if(!gIndexR.length) return;
+  const rolling = rollingCorr(gPortR, gIndexR, currentWindow);
+  const labels = rolling.map((_,i)=>`T${i+currentWindow}`);
+  if(rollingChart) rollingChart.destroy();
+  rollingChart = new Chart(document.getElementById('rollingChart'),{
+    type:'line',
+    data:{labels,datasets:[{
+      label:`${currentWindow}D Rolling ρ`, data:rolling,
+      borderColor:'#00e5ff', borderWidth:1.5, pointRadius:0, tension:.3,
+      fill:true, backgroundColor:(ctx)=>{
+        const g=ctx.chart.ctx.createLinearGradient(0,0,0,260);
+        g.addColorStop(0,'rgba(0,229,255,0.12)');g.addColorStop(1,'rgba(0,229,255,0)');return g;
+      }
+    },{label:'ρ=0',data:rolling.map(()=>0),borderColor:'rgba(255,77,109,0.3)',borderDash:[4,4],borderWidth:1,pointRadius:0}]},
+    options:{...CHART_OPTS,scales:{
+      x:{...AXIS_STYLE,ticks:{...AXIS_STYLE.ticks,maxTicksLimit:8}},
+      y:{...AXIS_STYLE,min:-1,max:1}
+    }}
+  });
+}
+
+function setRbWindow(w, btn){
+  currentRbWindow=w;
+  document.querySelectorAll('#rollingBetaChart').forEach(()=>{});
+  btn.closest('.tabs').querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  redrawRollingBeta();
+}
+
+function redrawRollingBeta(){
+  if(!gIndexR.length) return;
+  const n = Math.min(gPortR.length, gIndexR.length);
+  if(currentRbWindow >= n){
+    if(rollingBetaChart) rollingBetaChart.destroy();
+    return;
+  }
+  const rb = rollingBeta(gPortR, gIndexR, currentRbWindow);
+  const rc = rollingCorr(gPortR, gIndexR, currentRbWindow); // reuse existing
+  const labels = rb.map((_,i)=>`T${i+currentRbWindow}`);
+
+  // Update current rolling beta card
+  if(rb.length) {
+    const latest = rb[rb.length-1];
+    document.getElementById('m-rb').textContent = latest.toFixed(3);
+    document.getElementById('m-rb').className = `metric-value ${latest>1.2?'bad':latest>0.8?'warn':'good'}`;
+    document.getElementById('m-rb-sub').textContent = `${currentRbWindow}D window · ${latest>1?'Amplifying':'Dampening'}`;
+  }
+
+  if(rollingBetaChart) rollingBetaChart.destroy();
+  rollingBetaChart = new Chart(document.getElementById('rollingBetaChart'),{
+    type:'line',
+    data:{labels,datasets:[
+      {
+        label:'Rolling Beta (β)',
+        data: rb,
+        borderColor:'#00e5ff',
+        borderWidth:2,
+        pointRadius:0,
+        tension:.3,
+        yAxisID:'y',
+      },
+      {
+        label:'Rolling Correlation (ρ)',
+        data: rc,
+        borderColor:'#ff6b35',
+        borderWidth:1.5,
+        borderDash:[4,3],
+        pointRadius:0,
+        tension:.3,
+        yAxisID:'y1',
+      },
+      {
+        label:'β = 1',
+        data: rb.map(()=>1),
+        borderColor:'rgba(127,255,110,0.25)',
+        borderDash:[4,4],
+        borderWidth:1,
+        pointRadius:0,
+        yAxisID:'y',
+      }
+    ]},
+    options:{
+      ...CHART_OPTS,
+      scales:{
+        x:{...AXIS_STYLE,ticks:{...AXIS_STYLE.ticks,maxTicksLimit:8}},
+        y:{...AXIS_STYLE,title:{display:true,text:'Beta',color:'#5a7a99',font:{family:'Space Mono',size:9}},position:'left'},
+        y1:{...AXIS_STYLE,title:{display:true,text:'Corr',color:'#5a7a99',font:{family:'Space Mono',size:9}},position:'right',min:-1,max:1,grid:{drawOnChartArea:false}},
+      }
+    }
+  });
+}
+
+function drawDistChart(port, idx, ann){
+  const portPct = port.map(r=>r*100);
+  const idxPct  = idx.map(r=>r*100);
+
+  // Build histogram buckets
+  const allReturns = portPct;
+  const min = Math.min(...allReturns), max = Math.max(...allReturns);
+  const bins = 40;
+  const binW = (max-min)/bins;
+  const counts = new Array(bins).fill(0);
+  allReturns.forEach(r=>{ const i=Math.min(Math.floor((r-min)/binW),bins-1); counts[i]++; });
+  const binLabels = counts.map((_,i)=>(min+i*binW+binW/2).toFixed(2)+'%');
+
+  // CVaR threshold
+  const cvar95 = calcCVaR(port, 0.95)*100;
+  const cvar99 = calcCVaR(port, 0.99)*100;
+
+  // Colour bins: red if <= CVaR threshold
+  const barColors = counts.map((_,i)=>{
+    const binCenter = min+i*binW+binW/2;
+    if(binCenter <= cvar99) return 'rgba(255,77,109,0.9)';
+    if(binCenter <= cvar95) return 'rgba(255,107,53,0.7)';
+    return 'rgba(0,229,255,0.4)';
+  });
+
+  if(distChart) distChart.destroy();
+  distChart = new Chart(document.getElementById('distChart'),{
+    type:'bar',
+    data:{
+      labels:binLabels,
+      datasets:[{
+        label:'Portfolio Daily Returns',
+        data:counts,
+        backgroundColor:barColors,
+        borderWidth:0,
+        borderRadius:1,
+      }]
+    },
+    options:{
+      ...CHART_OPTS,
+      plugins:{
+        legend:{display:false},
+        annotation:{} // placeholder
+      },
+      scales:{
+        x:{...AXIS_STYLE,ticks:{...AXIS_STYLE.ticks,maxTicksLimit:12,callback:(v,i)=>i%4===0?binLabels[i]:''},title:{display:true,text:'Daily Return %',color:'#5a7a99',font:{family:'Space Mono',size:9}}},
+        y:{...AXIS_STYLE,title:{display:true,text:'Frequency',color:'#5a7a99',font:{family:'Space Mono',size:9}}}
+      }
+    }
+  });
+}
+function setStatus(msg, color='var(--accent)'){
+  const el=document.getElementById('fetch-status');
+  el.textContent=msg; el.style.color=color;
+}
+function setLoading(msg){
+  document.getElementById('loading-text').textContent=msg||'Fetching…';
+}
+
+// ─── SERVER PING ──────────────────────────────────────────────────────────────
+async function checkServer(){
+  const pill=document.getElementById('server-pill');
+  const box=document.getElementById('setup-box');
+  try{
+    const r=await fetch('http://localhost:5000/',{signal:AbortSignal.timeout(2000)});
+    if(r.ok){
+      pill.textContent='● SERVER ONLINE'; pill.className='server-pill online';
+      box.style.display='none';
+    } else throw new Error();
+  } catch {
+    pill.textContent='● SERVER OFFLINE'; pill.className='server-pill offline';
+    box.style.display='block';
+  }
+}
+checkServer();
+
+// ─── MAIN ANALYSIS ────────────────────────────────────────────────────────────
+async function runAnalysis(){
+  const btn=document.getElementById('run-btn');
+  const loadEl=document.getElementById('loading');
+  btn.disabled=true; loadEl.style.display='flex';
+  setStatus(''); setLoading('Fetching prices…');
+
+  try {
+    const {stocks: portfolio, weights} = getPortfolio();
+    if(!portfolio.length){ setStatus('⚠ Add at least one ticker','var(--red)'); return; }
+
+    const totalW=weights.reduce((a,b)=>a+b,0);
+    document.getElementById('weight-warning').style.display=Math.abs(totalW-100)>1?'block':'none';
+
+    const payload={
+      index: document.getElementById('index-select').value,
+      tickers: portfolio,
+      weights,
+      days: parseInt(document.getElementById('period-select').value),
+      freq: document.getElementById('freq-select').value,
+      rf_rate: parseFloat(document.getElementById('rf-rate').value) || 0,
+    };
+
+    setLoading(`Fetching ${portfolio.length+1} symbols…`);
+    const res = await fetch(API, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(60000),
+    });
+
+    if(!res.ok){
+      const err=await res.json().catch(()=>({error:res.statusText}));
+      throw new Error(err.error||'Server error');
+    }
+
+    const data = await res.json();
+
+    if(data.errors && Object.keys(data.errors).length){
+      const failed=Object.keys(data.errors).join(', ');
+      setStatus(`⚠ Failed: ${failed}`, 'var(--yellow)');
+    } else {
+      setStatus(`✓ ${data.n_points} data points loaded`, 'var(--green)');
+    }
+
+    renderResults(data, payload.freq, document.getElementById('annualize-toggle').checked);
+
+  } catch(e){
+    setStatus('⚠ '+e.message, 'var(--red)');
+    console.error(e);
+  } finally {
+    btn.disabled=false; loadEl.style.display='none';
+  }
+}
+
+function renderResults(data, freq, annualize){
+  const ann = freq==='daily'?252:freq==='weekly'?52:12;
+  const idxR = data.index_returns;
+  const stocksData = data.stocks;
+  const rf = data.rf_per_period ?? 0;       // per-period risk-free rate from server
+  const rfAnn = data.rf_annual ?? 0;         // annualised %, for display
+
+  // Build portfolio returns
+  const stockRets = stocksData.map(s=>s.returns);
+  const weights = stocksData.map(s=>s.weight);
+  const portR = weightedPortfolio(stockRets, weights);
+
+  // Trim to same length (already date-aligned by server)
+  const n = Math.min(idxR.length, portR.length);
+  const idx = idxR.slice(idxR.length-n);
+  const port = portR.slice(portR.length-n);
+
+  gIndexR=idx; gPortR=port; gStocksR=stockRets; gWeights=weights;
+  gTickers=stocksData.map(s=>s.ticker);
+
+  // ── Proper CAPM alpha ─────────────────────────────────────────────────────
+  // Excess returns over risk-free rate
+  const portExcessR = port.map(r => r - rf);
+  const idxExcessR  = idx.map(r => r - rf);
+
+  const rho = pearsonCorr(port, idx);           // correlation uses raw returns
+  const b   = calcBeta(portExcessR, idxExcessR); // beta on excess returns
+  const rsq = rho**2;
+
+  const meanPortExcess = portExcessR.reduce((a,x)=>a+x,0)/portExcessR.length;
+  const meanIdxExcess  = idxExcessR.reduce((a,x)=>a+x,0)/idxExcessR.length;
+
+  // Jensen's alpha: intercept of excess return regression
+  const rawAlpha = meanPortExcess - b * meanIdxExcess;
+  const alphaAnn = rawAlpha * ann * 100;
+
+  const excessVsIdx = port.map((r,i)=>r-idx[i]);   // tracking error vs index
+  const trackErr  = stdDev(excessVsIdx)*Math.sqrt(annualize?ann:1)*100;
+  const portVol   = stdDev(port)*Math.sqrt(annualize?ann:1)*100;
+  const idxVol    = stdDev(idx)*Math.sqrt(annualize?ann:1)*100;
+
+  // Metrics display
+  document.getElementById('m-corr').textContent=rho.toFixed(3);
+  document.getElementById('m-corr').className=`metric-value ${rho>.6?'good':rho>0?'warn':'bad'}`;
+  document.getElementById('m-corr-sub').textContent=corrLabel(rho);
+  document.getElementById('m-beta').textContent=b.toFixed(3);
+  document.getElementById('m-beta-sub').textContent=b>1?'Amplifies index':b>0?'Dampens index':'Inverse';
+  document.getElementById('m-rsq').textContent=(rsq*100).toFixed(1)+'%';
+  document.getElementById('m-rsq-sub').textContent=`${(rsq*100).toFixed(0)}% variance explained`;
+  document.getElementById('m-alpha').textContent=(alphaAnn>=0?'+':'')+alphaAnn.toFixed(2)+'%';
+  document.getElementById('m-alpha').className=`metric-value ${alphaAnn>0?'good':'bad'}`;
+  document.getElementById('m-alpha-sub').textContent=`CAPM α (Rf=${rfAnn}%)`;
+  document.getElementById('m-te').textContent=trackErr.toFixed(2)+'%';
+  document.getElementById('m-te-sub').textContent=trackErr<5?'Low tracking error':trackErr<15?'Moderate TE':'High TE';
+
+  // ── CVaR ─────────────────────────────────────────────────────────────────
+  const cvar95 = calcCVaR(port, 0.95);
+  const cvar99 = calcCVaR(port, 0.99);
+  const cvar95Pct = (cvar95*100).toFixed(2)+'%';
+  document.getElementById('m-cvar').textContent = cvar95Pct;
+  document.getElementById('m-cvar-sub').textContent = `99% CVaR: ${(cvar99*100).toFixed(2)}% | Worst-day avg (tail 5%)`;
+  // Visual bar: show normal band vs tail
+  const normalFrac = (1-0.05)*100;
+  document.getElementById('cvar-bar-normal').style.width = normalFrac+'%';
+  document.getElementById('cvar-bar-tail').style.width = '5%';
+  document.getElementById('cvar-bar-tail').style.left = normalFrac+'%';
+
+  // ── Active Share ──────────────────────────────────────────────────────────
+  const indexKey = document.getElementById('index-select').value;
+  const idxWeights = getIndexWeights(indexKey);
+  const as = calcActiveShare(weights, gTickers, idxWeights);
+  document.getElementById('m-as').textContent = as.toFixed(1)+'%';
+  document.getElementById('m-as').className = `metric-value ${as>80?'good':as>60?'warn':'bad'}`;
+  document.getElementById('m-as-sub').textContent = as>80?'Highly active portfolio':as>60?'Moderately active':'Closet indexer — low active bets';
+  const gaugeColor = as>80?'var(--green)':as>60?'var(--yellow)':'var(--red)';
+  document.getElementById('as-gauge').style.width = Math.min(as,100)+'%';
+  document.getElementById('as-gauge').style.background = gaugeColor;
+
+  // ── Rolling Beta ──────────────────────────────────────────────────────────
+  redrawRollingBeta();
+
+  // ── Distribution chart ────────────────────────────────────────────────────
+  drawDistChart(port, idx, ann);
+
+  // ── Rolling correlation ───────────────────────────────────────────────────
+  const showRolling = document.getElementById('rolling-toggle').checked;
+  document.getElementById('rolling-panel').style.display=showRolling?'block':'none';
+  redrawRolling();
+
+  // ── Scatter ───────────────────────────────────────────────────────────────
+  const mi = idx.reduce((a,x)=>a+x,0)/idx.length;
+  const mp = port.reduce((a,x)=>a+x,0)/port.length;
+  const showScatter=document.getElementById('scatter-toggle').checked;
+  document.getElementById('scatter-panel').style.display=showScatter?'block':'none';
+  if(showScatter){
+    if(scatterChart) scatterChart.destroy();
+    const pts=port.map((r,i)=>({x:idx[i]*100,y:r*100}));
+    const xMin=Math.min(...pts.map(p=>p.x)), xMax=Math.max(...pts.map(p=>p.x));
+    const int=mp*100-b*(mi*100);
+    scatterChart=new Chart(document.getElementById('scatterChart'),{
+      type:'scatter',
+      data:{datasets:[
+        {label:'Returns',data:pts,backgroundColor:'rgba(0,229,255,0.25)',pointRadius:2.5},
+        {label:'Regression',data:[{x:xMin,y:b*xMin+int},{x:xMax,y:b*xMax+int}],
+          type:'line',borderColor:'#ff6b35',borderWidth:2,pointRadius:0,tension:0}
+      ]},
+      options:{...CHART_OPTS,scales:{
+        x:{...AXIS_STYLE,title:{display:true,text:'Index Return %',color:'#5a7a99',font:{family:'Space Mono',size:9}}},
+        y:{...AXIS_STYLE,title:{display:true,text:'Portfolio Return %',color:'#5a7a99',font:{family:'Space Mono',size:9}}}
+      }}
+    });
+  }
+
+  // Cumulative
+  if(cumulChart) cumulChart.destroy();
+  const portCum=cumReturns(port), idxCum=cumReturns(idx);
+  const labels=portCum.map((_,i)=>i);
+  cumulChart=new Chart(document.getElementById('cumulChart'),{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'Portfolio',data:portCum,borderColor:'#00e5ff',borderWidth:2,pointRadius:0,tension:.2},
+      {label:'Index',data:idxCum,borderColor:'#ff6b35',borderWidth:2,borderDash:[4,3],pointRadius:0,tension:.2},
+    ]},
+    options:{...CHART_OPTS,scales:{
+      x:{ticks:{display:false},grid:{color:'#1e2d40'}},
+      y:{...AXIS_STYLE,ticks:{...AXIS_STYLE.ticks,callback:v=>v.toFixed(1)+'%'}}
+    }}
+  });
+
+  // Per-stock table
+  const tbody=document.getElementById('stock-table-body');
+  tbody.innerHTML='';
+  const tw=weights.reduce((a,b)=>a+b,0);
+  stocksData.forEach((s,i)=>{
+    const sr=s.returns.slice(s.returns.length-n);
+    const srExcess = sr.map(r => r - rf);
+    const sc=pearsonCorr(sr,idx);
+    const sb=calcBeta(srExcess, idxExcessR);
+    const meanSrExcess = srExcess.reduce((a,x)=>a+x,0)/srExcess.length;
+    const sa=(meanSrExcess - sb*meanIdxExcess)*ann*100;  // proper CAPM alpha
+    const sv=stdDev(sr)*Math.sqrt(annualize?ann:1)*100;
+    const wp=((s.weight/tw)*100).toFixed(1);
+    tbody.innerHTML+=`<tr>
+      <td class="ticker-cell">${s.ticker}</td><td>${wp}%</td>
+      <td><div class="corr-bar-wrap">
+        <span style="color:${corrColor(sc)};font-family:var(--font-mono);font-size:12px;min-width:50px">${sc.toFixed(3)}</span>
+        <div class="corr-bar-bg"><div class="corr-bar-fill" style="width:${Math.abs(sc)*100}%;background:${corrColor(sc)}"></div></div>
+      </div></td>
+      <td style="font-family:var(--font-mono);color:var(--accent2)">${sb.toFixed(3)}</td>
+      <td style="color:${sa>=0?'var(--green)':'var(--red)'};font-family:var(--font-mono)">${sa>=0?'+':''}${sa.toFixed(2)}%</td>
+      <td style="font-family:var(--font-mono)">${sv.toFixed(2)}%</td>
+      <td>${signalBadge(sc)}</td>
+    </tr>`;
+  });
+
+  // Heatmap
+  buildHeatmap(port, idx);
+
+  // Interpretation
+  buildInterpretation(rho, b, rsq, alphaAnn, trackErr, gTickers, portVol, idxVol, rfAnn);
+
+  // Show results
+  document.getElementById('placeholder-wrap').style.display='none';
+  document.getElementById('results-area').classList.add('visible');
+  updateTabStates();
+}
+
+function updateTabStates(){
+  const n = Math.min(gPortR.length, gIndexR.length);
+  document.querySelectorAll('.tab').forEach(btn => {
+    const match = btn.getAttribute('onclick').match(/\d+/);
+    if(!match) return;
+    const w = parseInt(match[0]);
+    if(w >= n){
+      btn.style.opacity='0.35';
+      btn.title=`Need more data (only ${n} points)`;
+    } else {
+      btn.style.opacity='1';
+      btn.title='';
+    }
+  });
+}
+
+function buildHeatmap(portR, idxR){
+  const months=Math.min(12,Math.floor(portR.length/21));
+  const container=document.getElementById('heatmap-grid');
+  const cols=Math.min(months,6);
+  container.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+  container.innerHTML='';
+  const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const now=new Date();
+  for(let m=months-1;m>=0;m--){
+    const start=portR.length-(m+1)*21, end=portR.length-m*21;
+    const sl=portR.slice(start,end), il=idxR.slice(start,end);
+    if(sl.length<5) continue;
+    const c=pearsonCorr(sl,il);
+    const date=new Date(now.getFullYear(),now.getMonth()-m,1);
+    const label=names[date.getMonth()];
+    const cell=document.createElement('div');
+    cell.className='heatmap-cell';
+    cell.style.background=heatmapBg(c);
+    cell.style.color=c>0?'#7fff6e':'#ff6b35';
+    cell.style.border=`1px solid ${heatmapBg(c)}`;
+    cell.title=`${label}: ρ=${c.toFixed(3)}`;
+    cell.innerHTML=`<div><div style="font-size:9px;opacity:.6;margin-bottom:2px">${label}</div>${c.toFixed(2)}</div>`;
+    container.appendChild(cell);
+  }
+}
+
+function buildInterpretation(rho, b, rsq, alpha, te, tickers, portVol, idxVol, rfAnn){
+  const corrStr=corrLabel(rho);
+  const dir=rho>=0?'positive':'negative';
+  const betaStr=b>1.2?'aggressive (high beta)':b>.8?'near market-neutral':b>.5?'defensive':'very defensive';
+  const alphaStr=alpha>2?`generating meaningful alpha of +${alpha.toFixed(1)}%`:alpha>0?`marginally outperforming (+${alpha.toFixed(1)}%)`:` underperforming by ${Math.abs(alpha).toFixed(1)}%`;
+  const divStr=rsq<.4?'well diversified from index risk':rsq<.7?'moderately correlated with the index':'closely tracking index movements';
+  const rfStr=rfAnn>0?`using a risk-free rate of <strong>${rfAnn}%</strong> p.a.`:'with no risk-free rate adjustment';
+
+  // Get CVaR and Active Share values already computed
+  const cvarText = document.getElementById('m-cvar').textContent;
+  const asText   = document.getElementById('m-as').textContent;
+  const asSub    = document.getElementById('m-as-sub').textContent;
+
+  document.getElementById('interpretation-text').innerHTML=
+    `Portfolio of <strong>${tickers.join(', ')}</strong> shows a <strong style="color:var(--accent)">${corrStr} ${dir} correlation (ρ = ${rho.toFixed(3)})</strong> with the index.
+    The portfolio is ${divStr} — R² of <strong>${(rsq*100).toFixed(0)}%</strong> means that fraction of variance is index-driven.<br><br>
+    Beta of <strong style="color:var(--accent2)">${b.toFixed(2)}</strong> (on excess returns) → the portfolio is <strong>${betaStr}</strong>. A 1% index move implies a ~${b.toFixed(2)}% portfolio move.
+    Jensen's alpha of <strong style="color:${alpha>0?'var(--green)':'var(--red)'}">${alpha>=0?'+':''}${alpha.toFixed(2)}%</strong> is the annualised excess return above CAPM, ${rfStr}.
+    The portfolio is${alphaStr} on a risk-adjusted basis.<br><br>
+    <strong style="color:var(--red)">CVaR (95%): ${cvarText}</strong> — on the worst 5% of days, the average daily loss is ${cvarText}. This is your tail risk figure, more informative than a single worst-day number.<br><br>
+    <strong style="color:var(--accent2)">Active Share: ${asText}</strong> — ${asSub.toLowerCase()}. ${parseFloat(asText)<60?'Consider whether your active management fees are justified given how closely the portfolio mirrors the index.':'The portfolio takes genuinely differentiated bets away from the index.'}<br><br>
+    Tracking error: <strong>${te.toFixed(1)}%</strong>. Portfolio vol: <strong>${portVol.toFixed(1)}%</strong> vs index vol: <strong>${idxVol.toFixed(1)}%</strong>.`;
+}
+
+// ─── PORTFOLIO ROW BUILDER ────────────────────────────────────────────────────
+let rowId=0;
+function addRow(defaultTicker='', defaultWeight=100){
+  const id=++rowId;
+  const div=document.createElement('div');
+  div.className='portfolio-row'; div.dataset.rowId=id;
+  div.innerHTML=`
+    <div class="ticker-wrap">
+      <input type="text" class="ticker-input" id="ti-${id}" placeholder="BEL, AAPL, INFY…"
+        value="${defaultTicker}" autocomplete="off" spellcheck="false" maxlength="20">
+      <span class="ticker-tag" id="tt-${id}"></span>
+      <div class="ticker-suggestions" id="ts-${id}"></div>
+    </div>
+    <input type="number" class="weight-input" value="${defaultWeight}" min="0.1" step="0.1" placeholder="Wt%">
+    <button class="remove-btn" onclick="removeRow(this)">×</button>`;
+  document.getElementById('portfolio-rows').appendChild(div);
+
+  const input=div.querySelector('.ticker-input');
+  const sugBox=div.querySelector('.ticker-suggestions');
+  const tag=div.querySelector('.ticker-tag');
+  let ai=-1;
+
+  function showSuggestions(q){
+    const uq=q.trim().toUpperCase();
+    if(!uq){sugBox.classList.remove('show');return;}
+    const matches=CATALOGUE.filter(e=>e.t.startsWith(uq)||e.n.toUpperCase().includes(uq)).slice(0,8);
+    if(!matches.length){sugBox.classList.remove('show');return;}
+    ai=-1;
+    sugBox.innerHTML=matches.map((m,i)=>
+      `<div class="suggestion-item" data-t="${m.t}" data-i="${i}">
+        <span class="sug-ticker">${m.t}</span>
+        <span class="sug-name">${m.n}<span class="sug-ex">${m.ex}</span></span>
+      </div>`).join('');
+    sugBox.classList.add('show');
+    sugBox.querySelectorAll('.suggestion-item').forEach(el=>{
+      el.addEventListener('mousedown',e=>{
+        e.preventDefault(); input.value=el.dataset.t;
+        sugBox.classList.remove('show');
+        tag.textContent=''; tag.className='ticker-tag'; input.className='ticker-input';
+        updateWeightWarning();
+      });
+    });
+  }
+
+  input.addEventListener('input',()=>{showSuggestions(input.value);updateWeightWarning();});
+  input.addEventListener('keydown',e=>{
+    const items=sugBox.querySelectorAll('.suggestion-item');
+    if(e.key==='ArrowDown'){ai=Math.min(ai+1,items.length-1);items.forEach((el,i)=>el.classList.toggle('active',i===ai));e.preventDefault();}
+    else if(e.key==='ArrowUp'){ai=Math.max(ai-1,0);items.forEach((el,i)=>el.classList.toggle('active',i===ai));e.preventDefault();}
+    else if(e.key==='Enter'&&ai>=0){input.value=items[ai].dataset.t;sugBox.classList.remove('show');}
+    else if(e.key==='Escape'){sugBox.classList.remove('show');}
+  });
+  input.addEventListener('blur',()=>setTimeout(()=>sugBox.classList.remove('show'),150));
+  input.addEventListener('focus',()=>{if(input.value)showSuggestions(input.value);});
+  input.addEventListener('keyup',()=>{const p=input.selectionStart;input.value=input.value.toUpperCase();input.setSelectionRange(p,p);});
+  div.querySelector('.weight-input').addEventListener('input',updateWeightWarning);
+}
+
+function removeRow(btn){
+  if(document.querySelectorAll('.portfolio-row').length>1)
+    btn.closest('.portfolio-row').remove();
+  updateWeightWarning();
+}
+function updateWeightWarning(){
+  const weights=[...document.querySelectorAll('.weight-input')].map(e=>parseFloat(e.value)||0);
+  document.getElementById('weight-warning').style.display=Math.abs(weights.reduce((a,b)=>a+b,0)-100)>1?'block':'none';
+}
+function getPortfolio(){
+  const rows=document.querySelectorAll('.portfolio-row');
+  const stocks=[],weights=[];
+  rows.forEach(r=>{
+    const t=r.querySelector('.ticker-input').value.trim().toUpperCase();
+    const w=parseFloat(r.querySelector('.weight-input').value)||0;
+    if(t){stocks.push(t);weights.push(w);}
+  });
+  return {stocks,weights};
+}
+
+// Init
+addRow('RELIANCE', 100);
+</script>
+</body>
+</html>
